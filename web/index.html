@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Backpack Bracket Bot</title>
+  <style>
+    :root {
+      --bg:      #0d1117;
+      --surface: #161b22;
+      --border:  #30363d;
+      --text:    #e6edf3;
+      --muted:   #8b949e;
+      --green:   #3fb950;
+      --red:     #f85149;
+      --blue:    #58a6ff;
+      --yellow:  #e3b341;
+      --input-bg: #0d1117;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', ui-monospace, monospace;
+      font-size: 13px;
+      min-height: 100vh;
+    }
+
+    /* ── Header ─────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 22px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .pulse-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green); flex-shrink: 0;
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+    .pulse-dot.unconfigured { background: var(--muted);  animation: none; }
+    .pulse-dot.stopped      { background: var(--yellow); animation: none; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    header strong { font-size: 14px; white-space: nowrap; }
+    #h-symbol  { color: var(--blue); }
+    #h-config  { color: var(--muted); font-size: 12px; }
+    #h-updated { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+
+    .icon-btn {
+      background: none;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 1;
+      padding: 4px 8px;
+      transition: color .15s, border-color .15s;
+    }
+    .icon-btn:hover { color: var(--text); border-color: var(--muted); }
+    .icon-btn.active { color: var(--blue); border-color: var(--blue); }
+
+    .run-btn {
+      border-radius: 5px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 5px 16px;
+      transition: opacity .15s;
+      white-space: nowrap;
+    }
+    .run-btn.start { background: rgba(63,185,80,.15); color: var(--green); border: 1px solid var(--green); }
+    .run-btn.stop  { background: rgba(248,81,73,.15);  color: var(--red);   border: 1px solid var(--red); }
+    .run-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+    /* ── Settings panel ─────────────────────────── */
+    #settings-panel {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      overflow: hidden;
+      max-height: 0;
+      transition: max-height .35s ease, padding .35s ease;
+      padding: 0 22px;
+    }
+    #settings-panel.open { max-height: 500px; padding: 20px 22px; }
+
+    .settings-title {
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label {
+      font-size: 10px;
+      letter-spacing: 1px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .field input {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      padding: 7px 10px;
+      outline: none;
+      width: 100%;
+      transition: border-color .15s;
+    }
+    .field input:focus { border-color: var(--blue); }
+    .field .hint { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+    .settings-footer { display: flex; align-items: center; gap: 14px; }
+    .btn-primary {
+      background: var(--blue);
+      border: none;
+      border-radius: 5px;
+      color: #000;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 8px 22px;
+      transition: opacity .15s;
+    }
+    .btn-primary:hover { opacity: .85; }
+    .btn-primary:disabled { opacity: .45; cursor: not-allowed; }
+    #save-msg { font-size: 12px; }
+    .msg-ok  { color: var(--green); }
+    .msg-err { color: var(--red); }
+
+    /* ── Main layout ────────────────────────────── */
+    main { display: flex; flex-direction: column; gap: 18px; padding: 18px 22px; }
+
+    /* ── Not-configured banner ──────────────────── */
+    #unconfigured-banner {
+      background: rgba(88,166,255,.08);
+      border: 1px solid rgba(88,166,255,.3);
+      border-radius: 8px;
+      padding: 14px 18px;
+      font-size: 13px;
+      color: var(--blue);
+      display: none;
+    }
+
+    /* ── Position cards ─────────────────────────── */
+    .quotes {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 14px;
+    }
+    .q-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px 14px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .q-card.long  { border-top: 3px solid var(--green); }
+    .q-card.mid   { border-top: 3px solid var(--blue); }
+    .q-card.short { border-top: 3px solid var(--red); }
+    .q-label { font-size: 10px; letter-spacing: 2px; color: var(--muted); }
+    .q-price { font-size: 24px; font-weight: 700; line-height: 1; color: var(--text); }
+    .mid .q-price { color: var(--blue); }
+    .q-sub { font-size: 11px; color: var(--muted); }
+
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; }
+    .badge-live    { background: rgba(63,185,80,.14);   color: var(--green); }
+    .badge-pending { background: rgba(88,166,255,.14);  color: var(--blue); }
+    .badge-warn    { background: rgba(227,179,65,.14);  color: var(--yellow); }
+    .badge-loss    { background: rgba(248,81,73,.14);   color: var(--red); }
+    .badge-none    { background: rgba(139,148,158,.1);  color: var(--muted); }
+    .order-id { font-size: 10px; color: var(--muted); }
+
+    /* ── Sections ───────────────────────────────── */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px 18px;
+    }
+    .section-title {
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--muted);
+      text-transform: uppercase;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ── Balances ───────────────────────────────── */
+    .balance-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+    .bal-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 16px;
+      min-width: 150px;
+    }
+    .bal-asset { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+    .bal-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+    .bal-val { color: var(--text); }
+
+    /* ── Fills table ────────────────────────────── */
+    table { width: 100%; border-collapse: collapse; }
+    thead th {
+      text-align: left;
+      font-size: 10px;
+      letter-spacing: 1px;
+      color: var(--muted);
+      padding: 0 10px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody td { padding: 7px 10px; font-size: 12px; border-bottom: 1px solid rgba(48,54,61,.4); }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: rgba(255,255,255,.02); }
+    .buy  { color: var(--green); }
+    .sell { color: var(--red); }
+
+    /* ── Event log ──────────────────────────────── */
+    .event-log {
+      max-height: 260px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .ev {
+      display: grid;
+      grid-template-columns: 60px 44px 1fr;
+      gap: 8px;
+      font-size: 12px;
+      padding: 4px 0;
+      border-bottom: 1px solid rgba(48,54,61,.3);
+      line-height: 1.5;
+    }
+    .ev:last-child { border-bottom: none; }
+    .ev-time { color: var(--muted); }
+    .ev-info  .ev-lvl { color: var(--blue); }
+    .ev-warn  .ev-lvl { color: var(--yellow); }
+    .ev-error .ev-lvl { color: var(--red); }
+    .ev-msg { word-break: break-all; }
+
+    .empty { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────────────────────── -->
+<header>
+  <div class="pulse-dot unconfigured" id="status-dot"></div>
+  <strong>Backpack Bracket</strong>
+  <span id="h-symbol">—</span>
+  <span id="h-config">—</span>
+  <span id="h-updated">connecting…</span>
+  <button class="run-btn start" id="run-btn" disabled onclick="toggleBot()">▶ Start</button>
+  <button class="icon-btn" id="settings-btn" title="Settings">⚙</button>
+</header>
+
+<!-- ── Settings panel ──────────────────────────────────────── -->
+<div id="settings-panel">
+  <div class="settings-title">Settings</div>
+  <form id="settings-form" autocomplete="off">
+    <div class="settings-grid">
+
+      <div class="field">
+        <label>API Key</label>
+        <input type="text" id="f-apikey" placeholder="Enter API key" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <label>Secret Key</label>
+        <input type="password" id="f-secret" placeholder="Leave blank to keep current" autocomplete="new-password">
+        <span class="hint" id="f-secret-hint"></span>
+      </div>
+
+      <div class="field">
+        <label>Symbol</label>
+        <input type="text" id="f-symbol" placeholder="SOL_USDC" spellcheck="false">
+      </div>
+
+      <div class="field">
+        <label>Entry Offset %</label>
+        <input type="number" id="f-spread" min="0.001" max="10" step="0.001" placeholder="0.200">
+        <span class="hint">Distance from mid for each entry, e.g. 0.200 = 0.2%</span>
+      </div>
+
+      <div class="field">
+        <label>Order Size</label>
+        <input type="text" id="f-size" placeholder="0.1">
+        <span class="hint">Base asset quantity per leg</span>
+      </div>
+
+      <div class="field">
+        <label>Min Profit %</label>
+        <input type="number" id="f-minprofit" min="0.001" max="10" step="0.001" placeholder="0.200">
+        <span class="hint">Unrealised profit % required to close a leg</span>
+      </div>
+
+    </div>
+
+    <div class="settings-footer">
+      <button type="submit" class="btn-primary" id="save-btn">Save Settings</button>
+      <span id="save-msg"></span>
+    </div>
+  </form>
+</div>
+
+<!-- ── Main content ─────────────────────────────────────────── -->
+<main>
+
+  <div id="unconfigured-banner">
+    ⚠ Bot is not configured — enter your API credentials above to start trading.
+  </div>
+
+  <!-- Position cards -->
+  <div class="quotes">
+    <div class="q-card long">
+      <div class="q-label">LONG</div>
+      <div class="q-price" id="long-price">—</div>
+      <div id="long-badge"><span class="badge badge-none">IDLE</span></div>
+      <div class="q-sub" id="long-sub">—</div>
+      <div class="order-id" id="long-id">—</div>
+    </div>
+    <div class="q-card mid">
+      <div class="q-label">MID PRICE</div>
+      <div class="q-price" id="mid-price">—</div>
+      <div class="q-sub" id="mid-sub">—</div>
+    </div>
+    <div class="q-card short">
+      <div class="q-label">SHORT</div>
+      <div class="q-price" id="short-price">—</div>
+      <div id="short-badge"><span class="badge badge-none">IDLE</span></div>
+      <div class="q-sub" id="short-sub">—</div>
+      <div class="order-id" id="short-id">—</div>
+    </div>
+  </div>
+
+  <!-- Balances -->
+  <div class="section">
+    <div class="section-title">Balances</div>
+    <div class="balance-grid" id="balances"><span class="empty">Loading…</span></div>
+  </div>
+
+  <!-- Recent fills -->
+  <div class="section">
+    <div class="section-title">Recent Fills</div>
+    <table>
+      <thead>
+        <tr>
+          <th>TIME</th><th>SIDE</th><th>PRICE</th>
+          <th>QTY</th><th>MAKER</th><th>FEE</th>
+        </tr>
+      </thead>
+      <tbody id="fills"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <!-- Event log -->
+  <div class="section">
+    <div class="section-title">Event Log</div>
+    <div class="event-log" id="events"><span class="empty">Connecting…</span></div>
+  </div>
+
+</main>
+
+<script>
+  // ── DOM helpers ────────────────────────────────────────────
+  const $ = id => document.getElementById(id);
+
+  function esc(s) {
+    return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function fmt(n, d = 4) {
+    const v = parseFloat(n);
+    return isNaN(v) ? '—' : v.toLocaleString(undefined, {
+      minimumFractionDigits: d, maximumFractionDigits: d,
+    });
+  }
+
+  function trunc(s, n = 14) {
+    if (!s) return '—';
+    return s.length > n ? s.slice(0, n) + '…' : s;
+  }
+
+  function fmtTime(ts) {
+    if (!ts || ts.startsWith('0001')) return '—';
+    try { return new Date(ts).toLocaleTimeString(); } catch { return ts; }
+  }
+
+  // ── Settings panel toggle ──────────────────────────────────
+  let settingsOpen = false;
+
+  function setSettingsOpen(open) {
+    settingsOpen = open;
+    $('settings-panel').classList.toggle('open', open);
+    $('settings-btn').classList.toggle('active', open);
+  }
+
+  $('settings-btn').addEventListener('click', () => setSettingsOpen(!settingsOpen));
+
+  // ── Load current config into form ─────────────────────────
+  async function loadConfig() {
+    try {
+      const c = await fetch('/api/config').then(r => r.json());
+      $('f-apikey').value    = c.apiKey    ?? '';
+      $('f-symbol').value    = c.symbol    ?? 'SOL_USDC';
+      $('f-spread').value    = c.spread    != null ? (c.spread    * 100).toFixed(3) : '0.200';
+      $('f-size').value      = c.orderSize ?? '0.1';
+      $('f-minprofit').value = c.minProfitRate != null ? (c.minProfitRate * 100).toFixed(3) : '0.200';
+      $('f-secret-hint').textContent = c.hasSecret
+        ? '✓ Secret key is set — leave blank to keep it'
+        : 'Secret key not yet configured';
+
+      if (!c.configured) {
+        setSettingsOpen(true);
+        $('unconfigured-banner').style.display = 'block';
+      }
+    } catch { /* ignore – server may not be ready */ }
+  }
+
+  // ── Save settings ──────────────────────────────────────────
+  $('settings-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = $('save-btn');
+    const msg = $('save-msg');
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    msg.textContent = '';
+    msg.className = '';
+
+    const spreadPct    = parseFloat($('f-spread').value)    || 0;
+    const minProfitPct = parseFloat($('f-minprofit').value) || 0;
+
+    const body = {
+      apiKey:        $('f-apikey').value.trim(),
+      secretKey:     $('f-secret').value,
+      symbol:        $('f-symbol').value.trim().toUpperCase(),
+      spread:        spreadPct / 100,
+      orderSize:     $('f-size').value.trim(),
+      minProfitRate: minProfitPct / 100,
+    };
+
+    try {
+      const res = await fetch('/api/config', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify(body),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        msg.textContent = '✗ ' + (data.error ?? res.statusText);
+        msg.className   = 'msg-err';
+      } else {
+        msg.textContent = '✓ Saved';
+        msg.className   = 'msg-ok';
+        $('f-secret').value = '';
+        $('f-secret-hint').textContent = '✓ Secret key is set — leave blank to keep it';
+        $('unconfigured-banner').style.display = 'none';
+        setTimeout(() => {
+          setSettingsOpen(false);
+          msg.textContent = '';
+        }, 1500);
+        refreshState();
+        refreshBalances();
+      }
+    } catch (err) {
+      msg.textContent = '✗ ' + err.message;
+      msg.className   = 'msg-err';
+    } finally {
+      btn.disabled    = false;
+      btn.textContent = 'Save Settings';
+    }
+  });
+
+  // ── Start / Stop ───────────────────────────────────────────
+  async function toggleBot() {
+    const btn = $('run-btn');
+    const running = btn.classList.contains('stop');
+    btn.disabled = true;
+    try {
+      const res = await fetch(running ? '/api/stop' : '/api/start', { method: 'POST' });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        alert(d.error ?? 'Request failed');
+      }
+    } catch (e) { alert(e.message); }
+    btn.disabled = false;
+    refreshState();
+  }
+
+  // ── /api/state ─────────────────────────────────────────────
+  async function refreshState() {
+    let s;
+    try { s = await fetch('/api/state').then(r => r.json()); }
+    catch (e) { $('h-updated').textContent = 'Error: ' + e.message; return; }
+
+    // Status dot
+    const dot = $('status-dot');
+    dot.classList.remove('unconfigured', 'stopped');
+    if (!s.configured)      dot.classList.add('unconfigured');
+    else if (!s.running)    dot.classList.add('stopped');
+
+    // Start/Stop button
+    const btn = $('run-btn');
+    btn.disabled = !s.configured;
+    if (s.running) {
+      btn.textContent = '■ Stop';
+      btn.className   = 'run-btn stop';
+    } else {
+      btn.textContent = '▶ Start';
+      btn.className   = 'run-btn start';
+    }
+
+    // Header text
+    $('h-symbol').textContent = esc(s.symbol ?? '—');
+    $('h-config').textContent = s.configured
+      ? `offset ${((s.spread ?? 0) * 100).toFixed(3)}%  ·  size ${s.orderSize ?? '—'}  ·  min-profit ${((s.minProfitRate ?? 0) * 100).toFixed(3)}%`
+      : 'not configured';
+    $('h-updated').textContent = s.running && s.updatedAt && !s.updatedAt.startsWith('0001')
+      ? 'updated ' + fmtTime(s.updatedAt)
+      : (s.configured ? (s.running ? 'waiting for first tick…' : 'stopped') : '');
+
+    // Mid card
+    $('mid-price').textContent = fmt(s.mid);
+    $('mid-sub').textContent   = `offset ±${((s.spread ?? 0) * 100).toFixed(3)}%`;
+
+    // Position legs
+    renderLeg('long',  s.long);
+    renderLeg('short', s.short);
+
+    // Events
+    renderEvents(s.events ?? []);
+  }
+
+  function renderLeg(side, leg) {
+    const phase      = leg?.phase ?? 'idle';
+    const entryPrice = leg?.entryPrice > 0 ? fmt(leg.entryPrice) : '—';
+    const orderId    = leg?.orderId   ? trunc(leg.orderId) : '—';
+
+    // Price: show entry price when we have one
+    $(side + '-price').textContent = entryPrice;
+
+    // Badge by phase
+    let badge = '';
+    switch (phase) {
+      case 'entering':
+        badge = '<span class="badge badge-pending">● PENDING</span>';
+        break;
+      case 'active': {
+        const pnl = leg?.pnlPct ?? 0;
+        const cls = pnl >= 0 ? 'badge-live' : 'badge-loss';
+        badge = `<span class="badge ${cls}">● ACTIVE</span>`;
+        break;
+      }
+      case 'exiting':
+        badge = '<span class="badge badge-warn">● CLOSING</span>';
+        break;
+      default:
+        badge = '<span class="badge badge-none">IDLE</span>';
+    }
+    $(side + '-badge').innerHTML = badge;
+
+    // Sub line: show PnL when position is active or being closed
+    let sub = '—';
+    if (phase === 'active' || phase === 'exiting') {
+      const pnl = leg?.pnlPct ?? 0;
+      sub = `PnL ${pnl >= 0 ? '+' : ''}${pnl.toFixed(4)}%`;
+    } else if (phase === 'entering') {
+      sub = 'waiting for fill…';
+    }
+    $(side + '-sub').textContent = sub;
+    $(side + '-id').textContent  = orderId;
+  }
+
+  function renderEvents(events) {
+    const el = $('events');
+    if (!events.length) { el.innerHTML = '<span class="empty">No events yet</span>'; return; }
+    el.innerHTML = events.map(e =>
+      `<div class="ev ev-${esc(e.level)}">` +
+        `<span class="ev-time">${esc(e.time)}</span>` +
+        `<span class="ev-lvl">${esc(e.level.toUpperCase())}</span>` +
+        `<span class="ev-msg">${esc(e.message)}</span>` +
+      `</div>`
+    ).join('');
+  }
+
+  // ── /api/balances ──────────────────────────────────────────
+  async function refreshBalances() {
+    const el = $('balances');
+    try {
+      const res = await fetch('/api/balances');
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        el.innerHTML = `<span class="empty" style="color:var(--red)">Error: ${esc(d.error ?? res.statusText)}</span>`;
+        return;
+      }
+      const data = await res.json();
+      const entries = Object.entries(data ?? {}).filter(([, b]) =>
+        parseFloat(b.available || 0) > 0 ||
+        parseFloat(b.locked    || 0) > 0 ||
+        parseFloat(b.staked    || 0) > 0
+      );
+      if (!entries.length) { el.innerHTML = '<span class="empty">No balances</span>'; return; }
+      el.innerHTML = entries.map(([asset, b]) => {
+        const staked = parseFloat(b.staked || 0);
+        return `<div class="bal-card">
+          <div class="bal-asset">${esc(asset)}</div>
+          <div class="bal-row"><span>Available</span><span class="bal-val">${fmt(b.available)}</span></div>
+          <div class="bal-row"><span>Locked</span><span class="bal-val">${fmt(b.locked)}</span></div>
+          ${staked > 0 ? `<div class="bal-row"><span>Staked</span><span class="bal-val" style="color:var(--yellow)">${fmt(b.staked)}</span></div>` : ''}
+        </div>`;
+      }).join('');
+    } catch (e) { el.innerHTML = `<span class="empty" style="color:var(--red)">Error: ${esc(e.message)}</span>`; }
+  }
+
+  // ── /api/fills ─────────────────────────────────────────────
+  async function refreshFills() {
+    const tb = $('fills');
+    try {
+      const res = await fetch('/api/fills');
+      if (!res.ok) { tb.innerHTML = '<tr><td colspan="6" class="empty">—</td></tr>'; return; }
+      const fills = await res.json();
+      if (!fills?.length) {
+        tb.innerHTML = '<tr><td colspan="6" class="empty">No fills yet</td></tr>';
+        return;
+      }
+      tb.innerHTML = fills.map(f => {
+        const isBuy = f.side === 'Bid';
+        return `<tr>
+          <td>${fmtTime(f.timestamp)}</td>
+          <td class="${isBuy ? 'buy' : 'sell'}">${isBuy ? 'BUY' : 'SELL'}</td>
+          <td>${fmt(f.price)}</td>
+          <td>${fmt(f.quantity)}</td>
+          <td>${f.isMaker ? '✓' : '✗'}</td>
+          <td>${fmt(f.fee, 6)} ${esc(f.feeSymbol)}</td>
+        </tr>`;
+      }).join('');
+    } catch { tb.innerHTML = '<tr><td colspan="6" class="empty">—</td></tr>'; }
+  }
+
+  // ── Bootstrap ──────────────────────────────────────────────
+  loadConfig();
+  refreshState();
+  refreshBalances();
+  refreshFills();
+
+  setInterval(refreshState,    3_000);
+  setInterval(refreshBalances, 5_000);
+  setInterval(refreshFills,   10_000);
+</script>
+</body>
+</html>
